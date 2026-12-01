@@ -82,7 +82,7 @@
         if (mode === "full-memory") {
             // The total is capped by the 200 MiB full-memory threshold.
             // The caller will preload these assets so they do not churn.
-            budget = Math.max(hybridBudget, total);
+            budget = Math.max(0, total - basePackageBytes);
         } else {
             budget = hybridBudget;
         }
