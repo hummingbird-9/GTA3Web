@@ -157,6 +157,46 @@
 				if (err) console.error('Failed to load save data from IndexedDB:', err);
 				Module.removeRunDependency('idbfs-load');
 			});
+		}, function gta3RegisterRemoteArchives() {
+			// CdStream's IMG reader is remote-backed, but the native case-insensitive
+			// path lookup still checks that the archive exists in Emscripten FS first.
+			// Add zero-byte sentinels for that existence check; actual bytes are read
+			// through CdStreamRemote, never from these placeholders.
+			var archives = [
+				{ path: '/models/gta3.img', url: 'models/gta3.img', size: 246480896 },
+				{ path: '/models/txd.img', url: 'models/txd.img', size: 164018176 }
+			];
+			try { FS.mkdir('/models'); } catch (_) {}
+			for (var i = 0; i < archives.length; i++) {
+				try {
+					FS.stat(archives[i].path);
+				} catch (_) {
+					try {
+						FS.writeFile(archives[i].path, new Uint8Array(0));
+						console.info('[imgstream] Registered remote archive path:', archives[i].path);
+					} catch (error) {
+						console.error('[imgstream] Could not register archive path:', archives[i].path, error);
+					}
+				}
+			}
+			if (typeof CdStreamRemote === 'undefined') {
+				console.error('[imgstream] CdStreamRemote is unavailable during preRun');
+				return;
+			}
+			var dependency = 'gta3-remote-img-manifests';
+			Module.addRunDependency(dependency);
+			Promise.all(archives.map(async function (archive) {
+				var image = CdStreamRemote.getImage(archive.url);
+				var size = await image.fetchSize();
+				if (size !== archive.size) {
+					throw new Error(archive.url + ' expected ' + archive.size + ' bytes, got ' + size);
+				}
+				console.info('[imgstream] Remote archive ready:', archive.url, size);
+			})).catch(function (error) {
+				console.error('[imgstream] Remote archive manifest check failed:', error);
+			}).finally(function () {
+				Module.removeRunDependency(dependency);
+			});
 		}],
 	};
 
@@ -179,8 +219,8 @@
 		showCrash('Unhandled promise rejection', r && r.stack ? r.stack : msg);
 	});
 </script>
-<script src="stream-cache.js"></script>
-<script src="stream-memory.js"></script>
-<script src="re3.js?v=casepath-fix-9bf4575"></script>
+<script src="stream-cache.js?v=remote-imgfs-20261202"></script>
+<script src="stream-memory.js?v=remote-imgfs-20261202"></script>
+<script src="re3.js?v=remote-imgfs-20261202"></script>
 </body>
 </html>
